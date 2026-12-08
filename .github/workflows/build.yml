@@ -22,18 +22,34 @@ jobs:
         with:
           gradle-version: 8.7
 
-      # The Android project may sit in the repo root or inside a sub-folder
-      # (for example when the zip was uploaded together with its folder).
-      - name: Find the Gradle project
+      # Works both with extracted project files and with a project .zip uploaded to the repo.
+      - name: Find (or unpack) the Gradle project
         id: loc
         run: |
-          f=$(find . -name settings.gradle.kts -not -path "*/.git/*" | head -n 1)
+          find_settings() {
+            find "$1" \( -name settings.gradle.kts -o -name settings.gradle \) -not -path "*/.git/*" | head -n 1
+          }
+          f=$(find_settings .)
           if [ -z "$f" ]; then
-            f=$(find . -name settings.gradle -not -path "*/.git/*" | head -n 1)
+            zips=$(find . -maxdepth 2 -name "*.zip" -not -path "*/.git/*")
+            count=$(echo "$zips" | grep -c . || true)
+            if [ "$count" -eq 0 ]; then
+              echo "No Gradle project and no .zip found. Files in repo:"
+              find . -maxdepth 3 -not -path "*/.git/*" | head -n 60
+              exit 1
+            fi
+            if [ "$count" -gt 1 ]; then
+              echo "More than one .zip in the repo - keep only the newest project zip:"
+              echo "$zips"
+              exit 1
+            fi
+            echo "Unpacking $zips"
+            mkdir -p "$RUNNER_TEMP/proj"
+            unzip -q "$zips" -d "$RUNNER_TEMP/proj"
+            f=$(find_settings "$RUNNER_TEMP/proj")
           fi
           if [ -z "$f" ]; then
-            echo "No settings.gradle(.kts) found in the repository. Files in repo:"
-            find . -maxdepth 3 -not -path "*/.git/*" | head -n 60
+            echo "settings.gradle(.kts) not found inside the project."
             exit 1
           fi
           d=$(dirname "$f")
