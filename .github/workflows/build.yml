@@ -22,12 +22,31 @@ jobs:
         with:
           gradle-version: 8.7
 
+      # The Android project may sit in the repo root or inside a sub-folder
+      # (for example when the zip was uploaded together with its folder).
+      - name: Find the Gradle project
+        id: loc
+        run: |
+          f=$(find . -name settings.gradle.kts -not -path "*/.git/*" | head -n 1)
+          if [ -z "$f" ]; then
+            f=$(find . -name settings.gradle -not -path "*/.git/*" | head -n 1)
+          fi
+          if [ -z "$f" ]; then
+            echo "No settings.gradle(.kts) found in the repository. Files in repo:"
+            find . -maxdepth 3 -not -path "*/.git/*" | head -n 60
+            exit 1
+          fi
+          d=$(dirname "$f")
+          echo "Android project folder: $d"
+          echo "dir=$d" >> "$GITHUB_OUTPUT"
+
       - name: Build signed release APK
+        working-directory: ${{ steps.loc.outputs.dir }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Social-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: ${{ steps.loc.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
